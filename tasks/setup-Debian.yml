@@ -1,0 +1,22 @@
+#SPDX-License-Identifier: MIT-0
+---
+# Tailscale packages for ubuntu jammy
+# deb [signed-by=/usr/share/keyrings/tailscale-archive-keyring.gpg] https://pkgs.tailscale.com/stable/ubuntu jammy main
+- name: Add Tailscale repository
+  ansible.builtin.deb822_repository:
+    name: tailscale
+    uris: "https://pkgs.tailscale.com/stable/{{ ansible_distribution | lower }}"
+    types: deb
+    enabled: true
+    suites: "{{ ansible_distribution_release }}"
+    components: main
+    signed_by: "https://pkgs.tailscale.com/stable/{{ ansible_distribution | lower }}/{{ ansible_distribution_release }}.noarmor.gpg"
+    state: present
+  register: tailscale_repo
+
+- name: Only run "update_cache=yes" when Tailscale APT repo updated
+  become: true
+  ansible.builtin.apt:
+    update_cache: true
+  when:
+    - tailscale_repo.changed

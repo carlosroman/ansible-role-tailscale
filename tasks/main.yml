@@ -1,5 +1,17 @@
 #SPDX-License-Identifier: MIT-0
 ---
-- name: Task is running from within the role
-  ansible.builtin.debug:
-    msg: "This is a task from my_role."
+- name: Run setup tasks
+  ansible.builtin.include_tasks: setup-{{ ansible_os_family }}.yml
+
+- name: Install Tailscale
+  ansible.builtin.package:
+    name: tailscale
+    state: latest
+  register: tailscale_package_result
+
+- name: Enable Tailscale service
+  ansible.builtin.service:
+    name: tailscaled
+    state: started
+    enabled: true
+  register: tailscale_service_result

@@ -36,6 +36,14 @@ test/all : test/debian-11
 test/all : test/rocky-9
 test/all : test/amazonlinux-2023
 
+.PHONY : test/ubuntu
+test/ubuntu : test/ubuntu-2404
+test/ubuntu : test/ubuntu-2204
+
+.PHONY : test/debian
+test/debian : test/debian-12
+test/debian : test/debian-11
+
 .PHONY : lint
 lint :
 	@(yamllint .)

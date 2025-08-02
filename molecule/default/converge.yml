@@ -4,15 +4,29 @@
   hosts: all
 
   pre_tasks:
-    - name: Update apt cache.
-      apt: update_cache=true cache_valid_time=600
+    - name: Update apt cache
+      ansible.builtin.apt: update_cache=true cache_valid_time=600
       changed_when: false
+      when: ansible_os_family == 'Debian'
+
+    - name: Install python3-debian
+      ansible.builtin.apt:
+        name: python3-debian
+        state: latest
       when: ansible_os_family == 'Debian'
 
   roles:
     - role: carlosroman.tailscale
 
   post_tasks:
-    - name: Debug
+    - name: Get Tailscale version
+      ansible.builtin.command:
+        argv:
+          - tailscale
+          - version
+      register: tailscale_version_result
+      changed_when: false
+
+    - name: Display Tailscale version
       ansible.builtin.debug:
-        msg: "Add you verify tasks here."
+        msg: "Tailscale version: {{ tailscale_version_result.stdout }}"
