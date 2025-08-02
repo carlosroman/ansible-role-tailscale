@@ -1,0 +1,34 @@
+#SPDX-License-Identifier: MIT-0
+---
+# [tailscale-stable]
+# name=Tailscale stable
+# baseurl=https://pkgs.tailscale.com/stable/rhel/9/$basearch
+# enabled=1
+# type=rpm
+# repo_gpgcheck=1
+# gpgcheck=1
+# gpgkey=https://pkgs.tailscale.com/stable/rhel/9/repo.gpg
+
+- name: Add Tailscale repository for RedHat
+  ansible.builtin.yum_repository:
+    name: tailscale-stable
+    baseurl: "https://pkgs.tailscale.com/stable/rhel/{{ ansible_distribution_major_version }}/$basearch"
+    enabled: true
+    gpgcheck: true
+    gpgkey: "https://pkgs.tailscale.com/stable/rhel/{{ ansible_distribution_major_version }}/repo.gpg"
+    repo_gpgcheck: true
+    state: present
+    description: Tailscale stable repo
+  when: ansible_distribution_file_variety == 'RedHat'
+
+- name: Add Tailscale repository for Amazon
+  ansible.builtin.yum_repository:
+    name: tailscale-stable
+    baseurl: https://pkgs.tailscale.com/stable/amazon-linux/2/$basearch
+    enabled: true
+    gpgcheck: true
+    gpgkey: https://pkgs.tailscale.com/stable/amazon-linux/2/repo.gpg
+    repo_gpgcheck: true
+    state: present
+    description: Tailscale stable repo
+  when: ansible_distribution_file_variety == 'Amazon'
