@@ -9,6 +9,10 @@
     state: latest
   register: tailscale_package_result
 
+- name: Set Tailscale IP forwarding
+  ansible.builtin.include_tasks: ip-rules.yml
+  when: tailscale_ip_forwarding
+
 - name: Enable Tailscale service
   ansible.builtin.service:
     name: tailscaled

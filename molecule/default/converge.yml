@@ -6,6 +6,7 @@
   vars:
     tailscale_auth_key: "{{ lookup('env', 'TS_AUTHKEY') }}"
     tailscale_up: true
+    tailscale_ip_forwarding: true
 
   pre_tasks:
     - name: Update apt cache

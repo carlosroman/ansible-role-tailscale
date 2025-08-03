@@ -8,3 +8,6 @@ tailscale_up: false
 
 # Enable Tailscale SSH server
 tailscale_ssh_enable: false
+
+# Enable Tailscale IP forwarding
+tailscale_ip_forwarding: false
