@@ -15,3 +15,14 @@
     state: started
     enabled: true
   register: tailscale_service_result
+
+- name: Connect host to Tailscale
+  ansible.builtin.command:
+    argv:
+      - tailscale
+      - up
+      - --authkey={{ tailscale_auth_key }}
+      - --ssh={{ tailscale_ssh_enable }}
+      - --reset
+  when: tailscale_up
+  changed_when: false

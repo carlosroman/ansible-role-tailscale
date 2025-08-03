@@ -1,3 +1,10 @@
 #SPDX-License-Identifier: MIT-0
 ---
-# defaults file for role
+# Tailscale Auth Key
+tailscale_auth_key: ""
+
+# Connect host to Tailscale
+tailscale_up: false
+
+# Enable Tailscale SSH server
+tailscale_ssh_enable: false

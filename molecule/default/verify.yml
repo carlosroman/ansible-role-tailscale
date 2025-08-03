@@ -1,0 +1,20 @@
+#SPDX-License-Identifier: MIT-0
+---
+- name: Verify
+  hosts: all
+  gather_facts: false
+
+  tasks:
+    - name: Gather the package facts
+      ansible.builtin.package_facts:
+        manager: auto
+
+    # Using the verify step to logout of Tailscale
+    # This is a workaround to avoid the molecule cleanup step
+    # from failing as it runs before container setup is complete
+    - name: Logout of Tailscale
+      ansible.builtin.command:
+        argv:
+          - tailscale
+          - logout
+      when: ansible_facts.packages['tailscale'] is defined

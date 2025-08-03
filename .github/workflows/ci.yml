@@ -51,6 +51,7 @@ jobs:
         run: make test
         env:
           PY_COLORS: '1'
+          TS_AUTHKEY: ${{ secrets.TS_AUTHKEY }}
           ANSIBLE_FORCE_COLOR: '1'
           ANSIBLE_ALLOW_BROKEN_CONDITIONALS: '1'
           MOLECULE_DISTRO: ${{ matrix.distro }}
