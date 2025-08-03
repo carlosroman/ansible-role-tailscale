@@ -28,6 +28,7 @@ jobs:
   test:
     name: Test
     runs-on: ubuntu-latest
+    timeout-minutes: 4
     strategy:
       fail-fast: ${{ !contains(github.event_name, 'pull_request') }}
       matrix:
