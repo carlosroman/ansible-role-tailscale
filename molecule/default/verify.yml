@@ -9,15 +9,55 @@
       ansible.builtin.package_facts:
         manager: auto
 
-    # Using the verify step to logout of Tailscale
-    # This is a workaround to avoid the molecule cleanup step
-    # from failing as it runs before container setup is complete
-    - name: Logout of Tailscale
-      ansible.builtin.command:
-        argv:
-          - tailscale
-          - logout
-      when: ansible_facts.packages['tailscale'] is defined
+    - name: Assert Tailscale status
+      block:
+        - name: Get Tailscale status
+          ansible.builtin.command:
+            argv:
+              - tailscale
+              - status
+              - --self
+              - --active
+              - --peers=false
+              - --json
+          register: tailscale_status_result
+          changed_when: false
+          when: ansible_facts.packages['tailscale'] is defined
+
+        - name: Assert Tailscale BackendState is Running
+          ansible.builtin.assert:
+            that:
+              - (tailscale_status_result.stdout | from_json).BackendState == "Running"
+            fail_msg: "Tailscale BackendState is not 'Running'. Got '{{ (tailscale_status_result.stdout | from_json).BackendState }}'"
+            success_msg: "Tailscale BackendState is 'Running'"
+          when: ansible_facts.packages['tailscale'] is defined
+
+        - name: Assert Tailscale is online
+          ansible.builtin.assert:
+            that:
+              - (tailscale_status_result.stdout | from_json).Self.Online == true
+            fail_msg: "Tailscale is not online. Got '{{ (tailscale_status_result.stdout | from_json).Self.Online }}'"
+            success_msg: "Tailscale is online"
+          when: ansible_facts.packages['tailscale'] is defined
+
+        - name: Assert Tailscale is advertising exit node
+          ansible.builtin.assert:
+            that:
+              - (tailscale_status_result.stdout | from_json).Self.ExitNodeOption == true
+            fail_msg: "Tailscale is not advertising as exit node. Got '{{ (tailscale_status_result.stdout | from_json).Self.ExitNodeOption }}'"
+            success_msg: "Tailscale is advertising as exit node"
+          when: ansible_facts.packages['tailscale'] is defined
+
+      always:
+        # Using the verify step to logout of Tailscale
+        # This is a workaround to avoid the molecule cleanup step
+        # from failing as it runs before container setup is complete
+        - name: Logout of Tailscale
+          ansible.builtin.command:
+            argv:
+              - tailscale
+              - logout
+          when: ansible_facts.packages['tailscale'] is defined
 
     - name: Check if IP forwarding is enabled
       ansible.builtin.command:

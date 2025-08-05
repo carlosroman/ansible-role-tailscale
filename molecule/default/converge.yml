@@ -7,6 +7,7 @@
     tailscale_auth_key: "{{ lookup('env', 'TS_AUTHKEY') }}"
     tailscale_up: true
     tailscale_ip_forwarding: true
+    tailscale_advertise_exit_node: true
 
   pre_tasks:
     - name: Update apt cache
@@ -35,22 +36,3 @@
     - name: Display Tailscale version
       ansible.builtin.debug:
         msg: "Tailscale version: {{ tailscale_version_result.stdout }}"
-
-    - name: Get Tailscale status
-      ansible.builtin.command:
-        argv:
-          - tailscale
-          - status
-          - --self
-          - --active
-          - --peers=false
-          - --json
-      register: tailscale_status_result
-      changed_when: false
-
-    - name: Assert Tailscale BackendState is Running
-      ansible.builtin.assert:
-        that:
-          - (tailscale_status_result.stdout | from_json).BackendState == "Running"
-        fail_msg: "Tailscale BackendState is not 'Running'. Got '{{ (tailscale_status_result.stdout | from_json).BackendState }}'"
-        success_msg: "Tailscale BackendState is 'Running'"
