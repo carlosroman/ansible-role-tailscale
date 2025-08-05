@@ -27,6 +27,7 @@
       - up
       - --authkey={{ tailscale_auth_key }}
       - --ssh={{ tailscale_ssh_enable }}
+      - --advertise-exit-node={{ tailscale_advertise_exit_node }}
       - --reset
   when: tailscale_up
   changed_when: false
