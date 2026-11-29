@@ -24,6 +24,15 @@ Available distro targets: `ubuntu-2604`, `ubuntu-2404`, `ubuntu-2204`, `debian-1
 
 Override distro without a make target: `MOLECULE_DISTRO=debian12 uv run molecule test`.
 
+### `make test` requires a Tailscale auth key
+
+`converge.yml` sets `tailscale_up: true`, so every converge runs `tailscale up --authkey=…` and the `verify` step asserts the node actually comes online. The key is read from the `TS_AUTHKEY` env var (`lookup('env', 'TS_AUTHKEY')`):
+
+- **Local**: put `TS_AUTHKEY=tskey-…` in a gitignored `.env`. The Makefile does `-include .env` and `export TS_AUTHKEY`, so `make test` forwards it to molecule. Without a key, converge fails at the "Connect host to Tailscale" task.
+- **CI**: the `test` job supplies `TS_AUTHKEY: ${{ secrets.TS_AUTHKEY }}`.
+
+Tests also need outbound network access to the Tailscale control plane.
+
 ## Molecule setup
 
 - **Driver**: Docker (uses `geerlingguy/docker-${MOLECULE_DISTRO}-ansible:latest` images)
@@ -35,11 +44,11 @@ Override distro without a make target: `MOLECULE_DISTRO=debian12 uv run molecule
 
 Two jobs run on push/PR (both use `astral-sh/setup-uv` then `make setup`):
 1. **Lint** — `make lint`
-2. **Test** — `make test` across matrix: `ubuntu2604`, `ubuntu2404`, `ubuntu2204`, `debian13`, `debian12`, `fedora44`, `rockylinux10`, `rockylinux9`, `amazonlinux2023`
+2. **Test** — `make test` across matrix: `ubuntu2604`, `ubuntu2404`, `ubuntu2204`, `debian13`, `debian12`, `fedora44`, `rockylinux10`, `rockylinux9`, `amazonlinux2023`. The `test` job sets `TS_AUTHKEY: ${{ secrets.TS_AUTHKEY }}`.
 
 ## Dependencies
 
-Managed by [uv](https://docs.astral.sh/uv/): declared in `pyproject.toml`, pinned in `uv.lock`, installed into `.venv` by `make setup` (devcontainer does this automatically on create). Run everything through `uv run <tool>` or a `make` target. Key versions: ansible-core 2.21, molecule 26.10, ansible-lint 26.11, yamllint 1.38. Python is pinned to 3.12 (`.python-version`).
+Managed by [uv](https://docs.astral.sh/uv/): declared in `pyproject.toml`, pinned in `uv.lock`, installed into `.venv` by `make setup` (devcontainer does this automatically on create). Run everything through `uv run <tool>` or a `make` target. Locked versions: ansible-core 2.21, molecule 26.11, molecule-plugins 26.11, ansible-lint 26.11, yamllint 1.38. Targets Python **3.12+** (`requires-python`); the dev container pins exactly 3.12 via `.python-version`.
 
 ## YAML linting
 
@@ -49,9 +58,10 @@ Config in `.yamllint`: extends default, line-length max 120 (warning level). Ign
 
 - All YAML files start with `#SPDX-License-Identifier: MIT-0` header
 - Standard Ansible role structure; add tasks to `tasks/main.yml`, defaults to `defaults/main.yml`
-- `tasks/main.yml` uses `include_tasks: setup-{{ ansible_facts.os_family }}.yml` for OS-family-specific setup
-- `molecule/default/converge.yml` verifies units exist, services are enabled/active, version stamps match the feed newest, binaries exist, and the web UI answers on 8265
-- Note: converge downloads ~240 MB per component; tests take several minutes
+- `tasks/main.yml` uses `include_tasks: setup-{{ ansible_os_family }}.yml` for OS-family-specific setup
+- `molecule/default/converge.yml` installs Tailscale, enables `tailscaled`, applies IP-forwarding rules, runs `tailscale up` (auth key from `TS_AUTHKEY`), and prints the version
+- `molecule/default/verify.yml` asserts Tailscale's `BackendState` is `Running`, that the node is online and advertising an exit node, and that IPv4 + IPv6 forwarding are enabled; it then logs the node out
+- Note: converge installs the Tailscale package and connects to the live control plane; tests take several minutes
 
 ## License
 
