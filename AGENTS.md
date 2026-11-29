@@ -59,8 +59,9 @@ Config in `.yamllint`: extends default, line-length max 120 (warning level). Ign
 - All YAML files start with `#SPDX-License-Identifier: MIT-0` header
 - Standard Ansible role structure; add tasks to `tasks/main.yml`, defaults to `defaults/main.yml`
 - `tasks/main.yml` uses `include_tasks: setup-{{ ansible_os_family }}.yml` for OS-family-specific setup
-- `molecule/default/converge.yml` installs Tailscale, enables `tailscaled`, applies IP-forwarding rules, runs `tailscale up` (auth key from `TS_AUTHKEY`), and prints the version
-- `molecule/default/verify.yml` asserts Tailscale's `BackendState` is `Running`, that the node is online and advertising an exit node, and that IPv4 + IPv6 forwarding are enabled; it then logs the node out
+- `molecule/default/converge.yml` installs Tailscale, enables `tailscaled`, runs `tailscale up` (auth key from `TS_AUTHKEY`), and prints the version
+- `molecule/default/verify.yml` asserts Tailscale's `BackendState` is `Running` and that the node is online and advertising an exit node; it then logs the node out
+- IP forwarding is intentionally **out of scope**: the role only installs and configures Tailscale. Enable `net.ipv4.ip_forward` / IPv6 forwarding in the playbook that consumes the role
 - Note: converge installs the Tailscale package and connects to the live control plane; tests take several minutes
 
 ## License

@@ -9,8 +9,5 @@ tailscale_up: false
 # Enable Tailscale SSH server
 tailscale_ssh_enable: false
 
-# Enable Tailscale IP forwarding
-tailscale_ip_forwarding: false
-
 # Offer to be an exit node for outbound internet traffic from the Tailscale network.
 tailscale_advertise_exit_node: false
