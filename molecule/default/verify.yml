@@ -48,6 +48,55 @@
             success_msg: "Tailscale is advertising as exit node"
           when: ansible_facts.packages['tailscale'] is defined
 
+        - name: Get Tailscale preferences
+          ansible.builtin.command:
+            argv:
+              - tailscale
+              - debug
+              - prefs
+          register: tailscale_prefs_result
+          changed_when: false
+          # The preferences carry the node's private key.
+          no_log: true
+          when: ansible_facts.packages['tailscale'] is defined
+
+        - name: Collect the advertised routes
+          ansible.builtin.set_fact:
+            verify_advertised_routes: >-
+              {{ ((tailscale_prefs_result.stdout | default('{}', true) | from_json).AdvertiseRoutes
+              | default([], true) | list) | map('lower') | sort }}
+          when: ansible_facts.packages['tailscale'] is defined
+
+        - name: Assert Tailscale advertises the exit node default routes
+          ansible.builtin.assert:
+            that:
+              - "'0.0.0.0/0' in verify_advertised_routes"
+              - "'::/0' in verify_advertised_routes"
+            fail_msg: "The exit node default routes are missing. Advertised: '{{ verify_advertised_routes }}'"
+            success_msg: "The exit node default routes are advertised"
+          when: ansible_facts.packages['tailscale'] is defined
+
+        - name: Assert Tailscale advertises the subnet route
+          # Only the advertisement is asserted: whether the admin console has
+          # approved the route is out of band, so it must never fail the suite.
+          ansible.builtin.assert:
+            that:
+              - "'10.99.99.0/24' in verify_advertised_routes"
+            fail_msg: >-
+              The advertised subnet route 10.99.99.0/24 is missing.
+              Advertised: '{{ verify_advertised_routes }}'
+            success_msg: "The subnet route 10.99.99.0/24 is advertised"
+          when: ansible_facts.packages['tailscale'] is defined
+
+        - name: Show the admin-console approval state of the advertised routes
+          ansible.builtin.debug:
+            msg: >-
+              Advertised {{ verify_advertised_routes }}; distributed by the control
+              plane (i.e. approved):
+              {{ (tailscale_status_result.stdout | from_json).Self.AllowedIPs | default([])
+              | intersect(verify_advertised_routes) }}
+          when: ansible_facts.packages['tailscale'] is defined
+
       always:
         # Using the verify step to logout of Tailscale
         # This is a workaround to avoid the molecule cleanup step

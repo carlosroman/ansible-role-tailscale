@@ -59,8 +59,24 @@ Config in `.yamllint`: extends default, line-length max 120 (warning level). Ign
 - All YAML files start with `#SPDX-License-Identifier: MIT-0` header
 - Standard Ansible role structure; add tasks to `tasks/main.yml`, defaults to `defaults/main.yml`
 - `tasks/main.yml` uses `include_tasks: setup-{{ ansible_os_family }}.yml` for OS-family-specific setup
-- `molecule/default/converge.yml` installs Tailscale, enables `tailscaled`, runs `tailscale up` (auth key from `TS_AUTHKEY`), and prints the version
-- `molecule/default/verify.yml` asserts Tailscale's `BackendState` is `Running` and that the node is online and advertising an exit node; it then logs the node out
+- `tasks/connect.yml` owns the connection: it includes `tasks/connect-state.yml` to read the
+  advertised state, runs `tailscale up --reset` only when that state differs from the role's
+  variables, waits for `BackendState: Running`, and re-reads the state after a real `up`
+- `tasks/connect-state.yml` reads `tailscale status --json` (`BackendState`, `Self.Online`) and
+  `tailscale debug prefs` (`AdvertiseRoutes`, `RunSSH`, `WantRunning`, `LoggedOut`), and sets
+  `tailscale_needs_up` plus the `tailscale_advertised_state` fact that consuming plays gate on
+- `molecule/default/converge.yml` installs Tailscale, enables `tailscaled`, connects with
+  `tailscale up` (auth key from `TS_AUTHKEY`) advertising an exit node and the `10.99.99.0/24`
+  test route, prints the version, and asserts `tailscale_advertised_state` converged
+- `molecule/default/verify.yml` asserts Tailscale's `BackendState` is `Running`, the node is
+  online, and the exit node and subnet route are advertised; it then logs the node out
+- `changed` on the connection means a real `(re)advertisement`: an already converged host skips
+  `tailscale up`. Do not paper over this with `changed_when: false`
+- Admin-console approval of an advertised route, and IP forwarding, are out of band and never
+  asserted; `Self.AllowedIPs` only lists what the control plane has distributed
+- Anything key-shaped (`tailscale up --authkey=…`, `tailscale debug prefs`, which contains the
+  node's private key) runs with `no_log: true`; registered values survive `no_log`, so state
+  parsing still works while the output stays clean
 - IP forwarding is intentionally **out of scope**: the role only installs and configures Tailscale. Enable `net.ipv4.ip_forward` / IPv6 forwarding in the playbook that consumes the role
 - Note: converge installs the Tailscale package and connects to the live control plane; tests take several minutes
 

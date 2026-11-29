@@ -7,6 +7,8 @@
     tailscale_auth_key: "{{ lookup('env', 'TS_AUTHKEY') }}"
     tailscale_up: true
     tailscale_advertise_exit_node: true
+    tailscale_advertise_routes:
+      - 10.99.99.0/24
 
   pre_tasks:
     - name: Update apt cache
@@ -35,3 +37,19 @@
     - name: Display Tailscale version
       ansible.builtin.debug:
         msg: "Tailscale version: {{ tailscale_version_result.stdout }}"
+
+    - name: Assert the role converged the advertised state
+      # The role exposes what the node advertises; a consuming play can gate on
+      # it. Admin-console approval of the route is out of band and is not part of
+      # this assertion.
+      ansible.builtin.assert:
+        that:
+          - tailscale_advertised_state.needs_up is defined
+          - not tailscale_advertised_state.needs_up
+          - tailscale_advertised_state.backend_state == 'Running'
+          - tailscale_advertised_state.online
+          - tailscale_advertised_state.exit_node_advertised
+          - tailscale_advertised_state.advertised_routes | length == 1
+          - "'10.99.99.0/24' in tailscale_advertised_state.advertised_routes"
+        fail_msg: "Unexpected advertised Tailscale state: '{{ tailscale_advertised_state }}'"
+        success_msg: "The node advertises the exit node and 10.99.99.0/24"

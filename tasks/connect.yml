@@ -1,0 +1,78 @@
+#SPDX-License-Identifier: MIT-0
+---
+# Connecting to Tailscale is change-aware. `connect-state.yml` reads what the
+# node advertises today and compares it with this role's configuration; the
+# `tailscale up` below only runs when the two differ, so a converged host
+# reports no change instead of re-advertising on every play.
+#
+# `--reset` makes the flags authoritative: routes removed from the variables are
+# withdrawn again. The auth key is only needed while logging in; a node that is
+# already connected ignores it, so it is passed unconditionally and the task is
+# `no_log` to keep it out of the logs.
+
+- name: Read the advertised Tailscale state
+  ansible.builtin.include_tasks: connect-state.yml
+
+- name: Connect host to Tailscale
+  when: tailscale_needs_up | bool
+  block:
+    - name: Advertise host to Tailscale
+      ansible.builtin.command:
+        argv:
+          - tailscale
+          - up
+          - --authkey={{ tailscale_auth_key }}
+          - --ssh={{ tailscale_ssh_enable }}
+          - --advertise-exit-node={{ tailscale_advertise_exit_node }}
+          - --advertise-routes={{ tailscale_advertise_routes | join(',') }}
+          - --reset
+      register: tailscale_connect_result
+      changed_when: true
+      no_log: true
+  rescue:
+    # The task above is no_log, so its stderr never reaches the output. Fail with
+    # the client's own error message, with anything key-shaped removed from it.
+    - name: Report the Tailscale login failure
+      ansible.builtin.fail:
+        msg: >-
+          'tailscale up' failed:
+          {{ tailscale_connect_result.stderr | default('') | trim
+          | regex_replace('(?i)authkey(=| )[^ \n]*', 'authkey=[REDACTED]')
+          | regex_replace('tskey-[A-Za-z0-9_+:.=-]*', '[REDACTED]') }}
+
+- name: Wait for the Tailscale backend to report Running
+  ansible.builtin.command:
+    argv:
+      - tailscale
+      - status
+      - --json
+  register: tailscale_connect_status_result
+  changed_when: false
+  failed_when: false
+  until: >-
+    ((tailscale_connect_status_result.stdout | default('') | trim)[:1] == '{')
+    and ((tailscale_connect_status_result.stdout | from_json).BackendState | default('')) == 'Running'
+  retries: 30
+  delay: 2
+  when: tailscale_connect_result is changed
+
+- name: Assert the Tailscale backend reached Running
+  # `failed_when: false` above makes an exhausted retry loop succeed, so the
+  # state is asserted here to give the play a real readiness gate.
+  ansible.builtin.assert:
+    that:
+      - >-
+        ((tailscale_connect_status_result.stdout | default('') | trim)[:1] == '{')
+        and ((tailscale_connect_status_result.stdout | from_json).BackendState | default('')) == 'Running'
+    fail_msg: >-
+      The Tailscale backend did not report BackendState 'Running' after
+      'tailscale up'. Last status:
+      '{{ tailscale_connect_status_result.stdout | default('') | trim | truncate(500) }}'
+    success_msg: "The Tailscale backend reports BackendState 'Running'"
+  when: tailscale_connect_result is changed
+
+# Re-read after a real 'tailscale up' so tailscale_advertised_state describes
+# the node as it is now, not as it was before the connection.
+- name: Read the advertised Tailscale state again
+  ansible.builtin.include_tasks: connect-state.yml
+  when: tailscale_connect_result is changed

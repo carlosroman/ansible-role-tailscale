@@ -1,0 +1,90 @@
+#SPDX-License-Identifier: MIT-0
+---
+# Reads the two views the Tailscale client exposes about itself and turns them
+# into facts, so the caller can decide whether the node has to be (re)connected:
+#
+#   * `tailscale status --json` - runtime state: `BackendState` (`Running`,
+#     `NeedsLogin`, `Stopped`, ...) and `Self.Online`. It exits 0 even when the
+#     node is logged out, so a logged out node is detected through the payload
+#     instead of the return code. It carries no advertised-route information.
+#   * `tailscale debug prefs` - the locally stored advertisement:
+#     `AdvertiseRoutes`, `RunSSH`, `WantRunning` and `LoggedOut`. Advertising an
+#     exit node is stored as the two default routes (`0.0.0.0/0` and `::/0`),
+#     which is why the exit node is compared as part of the route set.
+#
+# Both are read with `failed_when: false` and an unparsable or missing payload
+# counts as drift: not knowing the state must converge the node, never abort the
+# play. Everything the control plane decides out of band - whether an advertised
+# route was approved in the admin console, whether peers accept traffic through
+# it - is deliberately ignored. `Self.AllowedIPs` only lists routes the control
+# plane has already distributed, so it is never compared here.
+
+- name: Read Tailscale status
+  ansible.builtin.command:
+    argv:
+      - tailscale
+      - status
+      - --json
+  register: tailscale_status_result
+  changed_when: false
+  failed_when: false
+
+- name: Read Tailscale preferences
+  ansible.builtin.command:
+    argv:
+      - tailscale
+      - debug
+      - prefs
+  register: tailscale_prefs_result
+  changed_when: false
+  failed_when: false
+  # The preferences carry the node's private key.
+  no_log: true
+
+- name: Record the advertised Tailscale state
+  ansible.builtin.set_fact:
+    tailscale_needs_up: "{{ needs_up | bool }}"
+    tailscale_advertised_state:
+      backend_state: "{{ backend_state }}"
+      online: "{{ online | bool }}"
+      advertised_routes: "{{ advertised_subnet_routes }}"
+      exit_node_advertised: "{{ exit_node_advertised | bool }}"
+      ssh_enabled: "{{ ssh_enabled | bool }}"
+      needs_up: "{{ needs_up | bool }}"
+  vars:
+    default_routes:
+      - '0.0.0.0/0'
+      - '::/0'
+    status_raw: "{{ tailscale_status_result.stdout | default('') }}"
+    prefs_raw: "{{ tailscale_prefs_result.stdout | default('') }}"
+    # An empty or non JSON payload (unreadable state) becomes an empty mapping,
+    # which makes every comparison below report drift.
+    status_json: "{{ (status_raw | from_json) if (status_raw | trim)[:1] == '{' else {} }}"
+    prefs_json: "{{ (prefs_raw | from_json) if (prefs_raw | trim)[:1] == '{' else {} }}"
+    # `AdvertiseExitNode` was a preference of its own before the default routes
+    # took over; treat it as the default routes so an older client is not
+    # re-advertised on every run.
+    prefs_exit_node_legacy: "{{ prefs_json.AdvertiseExitNode | default(false) | bool }}"
+    # `AdvertiseRoutes` is omitted or null (not an empty list) when nothing is
+    # advertised, hence the truth-testing default.
+    advertised_routes: >-
+      {{ ((((prefs_json.AdvertiseRoutes | default([], true)) | list)
+      + (default_routes if prefs_exit_node_legacy | bool else []))
+      | map('trim') | map('lower') | unique | sort) }}
+    wanted_routes: >-
+      {{ ((((tailscale_advertise_routes | default([], true)) | list)
+      + (default_routes if tailscale_advertise_exit_node | bool else []))
+      | map('trim') | map('lower') | unique | sort) }}
+    advertised_subnet_routes: "{{ advertised_routes | difference(default_routes) | sort }}"
+    exit_node_advertised: >-
+      {{ ('0.0.0.0/0' in advertised_routes and '::/0' in advertised_routes)
+      or prefs_exit_node_legacy | bool }}
+    ssh_enabled: "{{ prefs_json.RunSSH | default(false) | bool }}"
+    backend_state: "{{ status_json.BackendState | default('') }}"
+    online: "{{ status_json.Self.Online | default(false) | bool }}"
+    needs_up: >-
+      {{ prefs_json.LoggedOut | default(true) | bool
+      or not (prefs_json.WantRunning | default(false) | bool)
+      or backend_state != 'Running'
+      or advertised_routes != wanted_routes
+      or ssh_enabled != (tailscale_ssh_enable | bool) }}

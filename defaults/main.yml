@@ -11,3 +11,16 @@ tailscale_ssh_enable: false
 
 # Offer to be an exit node for outbound internet traffic from the Tailscale network.
 tailscale_advertise_exit_node: false
+
+# Subnet routes to advertise to the Tailscale network, as a list of CIDRs whose
+# host bits are unset, e.g. ["10.99.99.0/24"]. They are rendered as
+# `tailscale up --advertise-routes=10.99.99.0/24`. Leave empty to advertise no
+# subnet routes. Do not put the default routes (0.0.0.0/0, ::/0) here; use
+# tailscale_advertise_exit_node to advertise the exit node instead.
+#
+# Advertising a route is only half of it: the route has to be approved in the
+# Tailscale admin console before the control plane distributes it, and the host
+# has to forward the traffic (net.ipv4.ip_forward / net.ipv6.conf.all.forwarding,
+# intentionally out of scope for this role). Approval and forwarding cannot be
+# read back from the node, so the role only guarantees the route is advertised.
+tailscale_advertise_routes: []
