@@ -14,45 +14,45 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
         with:
-          python-version: '3.12'
-          cache: 'pip'
+          enable-cache: true
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: make setup
       - name: Lint
         run: make lint
 
   test:
     name: Test
     runs-on: ubuntu-latest
-    timeout-minutes: 4
     strategy:
       fail-fast: ${{ !contains(github.event_name, 'pull_request') }}
       matrix:
         distro:
-          - debian11
-          - debian12
-          - ubuntu2204
+          - ubuntu2604
           - ubuntu2404
+          - ubuntu2204
+          - debian13
+          - debian12
+          - fedora44
+          - rockylinux10
           - rockylinux9
+          - amazonlinux2023
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
         with:
-          python-version: '3.12'
-          cache: 'pip'
+          enable-cache: true
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: make setup
       - name: Run tests
         run: make test
         env:
           PY_COLORS: '1'
           TS_AUTHKEY: ${{ secrets.TS_AUTHKEY }}
           ANSIBLE_FORCE_COLOR: '1'
-          ANSIBLE_ALLOW_BROKEN_CONDITIONALS: '1'
           MOLECULE_DISTRO: ${{ matrix.distro }}

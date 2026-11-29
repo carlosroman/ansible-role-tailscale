@@ -1,0 +1,25 @@
+[project]
+name = "ansible-role-tailscale"
+license = "MIT"
+license-files = ["LICENSE"]
+readme = "README.md"
+requires-python = ">=3.12"
+version = "0.1.0"
+dependencies = [
+  "ansible-core>=2.21",
+]
+
+[dependency-groups]
+test = [
+    "molecule>=26.10",
+    "molecule-plugins>=26.10",
+    "docker>=7.2",
+]
+lint = [
+    "ansible-lint>=26.10",
+    "yamllint>=1.38",
+]
+dev = [
+    { include-group = "test" },
+    { include-group = "lint" },
+]
