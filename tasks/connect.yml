@@ -13,19 +13,32 @@
 - name: Read the advertised Tailscale state
   ansible.builtin.include_tasks: connect-state.yml
 
+# `--accept-dns` and `--accept-routes` are only rendered when the role is told what
+# to want. An unset tailscale_accept_dns / tailscale_accept_routes leaves the flag
+# out of the call, so `--reset` hands that choice back to the Tailscale CLI
+# defaults; a set value is authoritative and is the same value the drift
+# comparison in connect-state.yml checks the stored prefs against.
+- name: Build the accept flags for 'tailscale up'
+  ansible.builtin.set_fact:
+    tailscale_up_flags: >-
+      {{ (['--accept-dns=' ~ (tailscale_accept_dns | bool | lower)]
+      if tailscale_accept_dns is not none else [])
+      + (['--accept-routes=' ~ (tailscale_accept_routes | bool | lower)]
+      if tailscale_accept_routes is not none else []) }}
+
 - name: Connect host to Tailscale
   when: tailscale_needs_up | bool
   block:
     - name: Advertise host to Tailscale
       ansible.builtin.command:
-        argv:
-          - tailscale
-          - up
-          - --authkey={{ tailscale_auth_key }}
-          - --ssh={{ tailscale_ssh_enable }}
-          - --advertise-exit-node={{ tailscale_advertise_exit_node }}
-          - --advertise-routes={{ tailscale_advertise_routes | join(',') }}
-          - --reset
+        argv: >-
+          {{ ['tailscale', 'up',
+          '--authkey=' ~ tailscale_auth_key,
+          '--ssh=' ~ tailscale_ssh_enable,
+          '--advertise-exit-node=' ~ tailscale_advertise_exit_node,
+          '--advertise-routes=' ~ (tailscale_advertise_routes | join(','))]
+          + tailscale_up_flags
+          + ['--reset'] }}
       register: tailscale_connect_result
       changed_when: true
       no_log: true

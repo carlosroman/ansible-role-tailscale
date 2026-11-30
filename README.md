@@ -13,6 +13,8 @@ Role Variables
 | `tailscale_ssh_enable` | `false` | Run the Tailscale SSH server (`tailscale up --ssh`), which permits access per the tailnet policy. |
 | `tailscale_advertise_exit_node` | `false` | Offer the host as an exit node for outbound internet traffic (`--advertise-exit-node`). |
 | `tailscale_advertise_routes` | `[]` | Subnet routes to advertise (`--advertise-routes`), as a list of CIDRs with unset host bits, e.g. `["10.99.99.0/24"]`. |
+| `tailscale_accept_dns` | unset (`null`) | Accept the tailnet's DNS configuration (`--accept-dns`), i.e. let Tailscale serve the nameservers and search domains the admin panel publishes. Unset omits the flag and lets the Tailscale CLI decide, which is `true` on a Linux client. |
+| `tailscale_accept_routes` | unset (`null`) | Accept the subnet routes other tailnet nodes advertise (`--accept-routes`). Unset omits the flag and lets the Tailscale CLI decide, which is `false` on a Linux client. A subnet router should pin this to `false`. |
 
 Connecting is change-aware
 --------------------------
@@ -20,21 +22,24 @@ Connecting is change-aware
 Before touching the node, the role reads what the client already does:
 
 * `tailscale status --json` for the runtime state (`BackendState`, `Self.Online`);
-* `tailscale debug prefs` for what the node advertises (`AdvertiseRoutes`,
-  `RunSSH`, `WantRunning`, `LoggedOut`). Advertising an exit node is stored as
-  the two default routes, `0.0.0.0/0` and `::/0`, so the exit node is compared as
-  part of the advertised route set.
+* `tailscale debug prefs` for what the node advertises and accepts
+  (`AdvertiseRoutes`, `RunSSH`, `WantRunning`, `LoggedOut`, `CorpDNS`, `RouteAll`).
+  Advertising an exit node is stored as the two default routes, `0.0.0.0/0` and
+  `::/0`, so the exit node is compared as part of the advertised route set.
 
 `tailscale up --reset` then runs only when that state differs from the variables
 above: the node is logged out or stopped, the advertised route set differs (order
-and letter case are ignored), or the SSH flag differs. A converged host reports
-`ok`, and the task reports `changed` exactly when the node is (re)advertised. If
-the state cannot be read, the role assumes drift and converges.
+and letter case are ignored), the SSH flag differs, or a set `tailscale_accept_dns`
+or `tailscale_accept_routes` differs from what the client stores. A converged host
+reports `ok`, and the task reports `changed` exactly when the node is
+(re)advertised. If the state cannot be read, the role assumes drift and converges.
 
 Because `--reset` is used, the flags are authoritative: routes removed from
-`tailscale_advertised_routes` are withdrawn, and settings the role does not pass
-(for example `--accept-routes`) go back to their Tailscale defaults, so manual
-`tailscale up` changes on the node are undone by the next run.
+`tailscale_advertise_routes` are withdrawn, and settings the role does not pass go
+back to their Tailscale defaults, so manual `tailscale up` changes on the node are
+undone by the next run. A variable left unset is the exception: the role never
+reconnects a node *because of* it, so a hand-made change to a setting the role does
+not manage survives until something else triggers an `up`.
 
 After a real `tailscale up`, the role waits up to 60 seconds for `BackendState`
 to become `Running` and fails if it does not.
@@ -46,6 +51,31 @@ Flipping either one therefore triggers exactly one `(re)advertisement`, and the
 node's own Tailscale SSH policy and exit-node approval are decided by the tailnet
 admin, not by this role.
 
+Accepting DNS and routes
+------------------------
+
+`tailscale_accept_dns` and `tailscale_accept_routes` are the two flags the role is
+allowed to leave alone. The default `null` omits `--accept-dns` /
+`--accept-routes` from `tailscale up` completely, so the Tailscale CLI decides; on a
+Linux client that is `true` for DNS and `false` for routes. A preference the client
+never stored is compared as that same CLI default, so setting a variable to the
+value the client already uses does not reconnect the node.
+
+The client stores the two settings under its internal preference names, `CorpDNS`
+and `RouteAll` - `tailscale up` maps the public flag names onto them - and the role
+reads those names as well as the public `AcceptDNS` / `AcceptRoutes` spellings.
+
+Set the variables only when the CLI default is not what the node should do:
+
+* `tailscale_accept_dns: false` keeps the node on the resolver it already has,
+  whatever the admin panel publishes (MagicDNS included);
+* `tailscale_accept_routes: false` on a node that advertises a subnet - the router
+  use case. Installing other nodes' routes on the machine that routes for a subnet
+  of its own risks a loop or a blackhole as soon as two advertisements overlap, and
+  it silently makes the node a transit hop for subnets its owner did not choose.
+  Pinning it also records that decision in the playbook instead of leaving it to a
+  client default that a future client could change.
+
 The resulting state is exposed as `tailscale_advertised_state`, so a consuming
 play can gate on it:
 
@@ -56,8 +86,14 @@ tailscale_advertised_state:
   advertised_routes: ['10.99.99.0/24']
   exit_node_advertised: true
   ssh_enabled: false
+  accept_dns: false
+  accept_routes: false
   needs_up: false
 ```
+
+`accept_dns` and `accept_routes` are what the node does now: the stored preference,
+or the CLI default when the client never stored one - not the role's variables,
+which may be unset.
 
 Advertised is not the same as approved
 --------------------------------------
@@ -88,6 +124,9 @@ Example Playbook
     tailscale_advertise_exit_node: true
     tailscale_advertise_routes:
       - 10.99.99.0/24
+    # A router pins this: it routes for its own subnet and must not import the
+    # routes other nodes advertise on top of that.
+    tailscale_accept_routes: false
   pre_tasks:
     - name: Enable IPv4 forwarding
       ansible.posix.sysctl:

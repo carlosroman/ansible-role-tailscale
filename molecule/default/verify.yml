@@ -97,6 +97,49 @@
               | intersect(verify_advertised_routes) }}
           when: ansible_facts.packages['tailscale'] is defined
 
+        - name: Collect the preferences the node stores for the accepted flags
+          ansible.builtin.set_fact:
+            verify_accept_dns: >-
+              {{ verify_prefs.AcceptDNS if verify_prefs.AcceptDNS is defined
+              else verify_prefs.CorpDNS | default(none) }}
+            verify_accept_routes: >-
+              {{ verify_prefs.AcceptRoutes if verify_prefs.AcceptRoutes is defined
+              else verify_prefs.RouteAll | default(none) }}
+            verify_accept_pref_keys: >-
+              {{ ['AcceptDNS', 'AcceptRoutes', 'CorpDNS', 'RouteAll']
+              | intersect(verify_prefs.keys() | list) | sort }}
+          vars:
+            verify_prefs: "{{ tailscale_prefs_result.stdout | default('{}', true) | from_json }}"
+          when: ansible_facts.packages['tailscale'] is defined
+
+        - name: Show how the client reports the accepted DNS and route preferences
+          # Only the names and values of the two preferences are printed; the
+          # payload itself carries the node's private key.
+          ansible.builtin.debug:
+            msg: >-
+              'tailscale debug prefs' reports {{ verify_accept_pref_keys }} as
+              {{ verify_accept_dns }} / {{ verify_accept_routes }}
+          when: ansible_facts.packages['tailscale'] is defined
+
+        - name: Assert the node accepts neither tailnet DNS nor advertised routes
+          # converge.yml pins tailscale_accept_dns and tailscale_accept_routes to
+          # false, and accept-dns is not the CLI default, so a node that ignored the
+          # flag has to fail here. The client always reports CorpDNS and RouteAll; a
+          # null value means the payload changed shape and needs looking at.
+          ansible.builtin.assert:
+            that:
+              - verify_accept_dns is not none
+              - not (verify_accept_dns | bool)
+              - verify_accept_routes is not none
+              - not (verify_accept_routes | bool)
+            fail_msg: >-
+              The node reports accept-dns '{{ verify_accept_dns }}' and
+              accept-routes '{{ verify_accept_routes }}'
+              (keys seen: {{ verify_accept_pref_keys }}); converge.yml pins both to
+              false.
+            success_msg: "The node accepts no tailnet DNS and no advertised routes"
+          when: ansible_facts.packages['tailscale'] is defined
+
       always:
         # Using the verify step to logout of Tailscale
         # This is a workaround to avoid the molecule cleanup step

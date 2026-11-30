@@ -7,10 +7,11 @@
 #     `NeedsLogin`, `Stopped`, ...) and `Self.Online`. It exits 0 even when the
 #     node is logged out, so a logged out node is detected through the payload
 #     instead of the return code. It carries no advertised-route information.
-#   * `tailscale debug prefs` - the locally stored advertisement:
-#     `AdvertiseRoutes`, `RunSSH`, `WantRunning` and `LoggedOut`. Advertising an
-#     exit node is stored as the two default routes (`0.0.0.0/0` and `::/0`),
-#     which is why the exit node is compared as part of the route set.
+#   * `tailscale debug prefs` - the locally stored advertisement and the flags the
+#     node accepts: `AdvertiseRoutes`, `RunSSH`, `WantRunning`, `LoggedOut`,
+#     `CorpDNS` and `RouteAll`. Advertising an exit node is stored as the two
+#     default routes (`0.0.0.0/0` and `::/0`), which is why the exit node is
+#     compared as part of the route set.
 #
 # Both are read with `failed_when: false` and an unparsable or missing payload
 # counts as drift: not knowing the state must converge the node, never abort the
@@ -50,6 +51,8 @@
       advertised_routes: "{{ advertised_subnet_routes }}"
       exit_node_advertised: "{{ exit_node_advertised | bool }}"
       ssh_enabled: "{{ ssh_enabled | bool }}"
+      accept_dns: "{{ accept_dns | bool }}"
+      accept_routes: "{{ accept_routes | bool }}"
       needs_up: "{{ needs_up | bool }}"
   vars:
     default_routes:
@@ -80,6 +83,27 @@
       {{ ('0.0.0.0/0' in advertised_routes and '::/0' in advertised_routes)
       or prefs_exit_node_legacy | bool }}
     ssh_enabled: "{{ prefs_json.RunSSH | default(false) | bool }}"
+    # `--accept-dns` and `--accept-routes` are stored under the client's internal
+    # preference names: tailscale 1.104.7 keeps them as `CorpDNS` and `RouteAll`
+    # (`up` maps the public flag names onto the two), and its `debug prefs` never
+    # reports `AcceptDNS` or `AcceptRoutes`. The public names are read first so a
+    # client that moves to them stays understood. A key that is absent or null -
+    # including both keys of a payload that could not be read - means no choice was
+    # stored, so the CLI default applies: `--accept-dns` is `true` and
+    # `--accept-routes` is `false` on Linux (1.104.7 `up` defaults, confirmed
+    # against a live node).
+    cli_default_accept_dns: true
+    cli_default_accept_routes: false
+    prefs_accept_dns: >-
+      {{ prefs_json.AcceptDNS if prefs_json.AcceptDNS is defined
+      else prefs_json.CorpDNS | default(none) }}
+    prefs_accept_routes: >-
+      {{ prefs_json.AcceptRoutes if prefs_json.AcceptRoutes is defined
+      else prefs_json.RouteAll | default(none) }}
+    # A null stored value means the CLI default. `| default()` cannot express that:
+    # it would read a stored `false` as missing and replace it with the default.
+    accept_dns: "{{ (cli_default_accept_dns if prefs_accept_dns is none else prefs_accept_dns) | bool }}"
+    accept_routes: "{{ (cli_default_accept_routes if prefs_accept_routes is none else prefs_accept_routes) | bool }}"
     backend_state: "{{ status_json.BackendState | default('') }}"
     online: "{{ status_json.Self.Online | default(false) | bool }}"
     needs_up: >-
@@ -87,4 +111,6 @@
       or not (prefs_json.WantRunning | default(false) | bool)
       or backend_state != 'Running'
       or advertised_routes != wanted_routes
-      or ssh_enabled != (tailscale_ssh_enable | bool) }}
+      or ssh_enabled != (tailscale_ssh_enable | bool)
+      or (tailscale_accept_dns is not none and accept_dns != (tailscale_accept_dns | bool))
+      or (tailscale_accept_routes is not none and accept_routes != (tailscale_accept_routes | bool)) }}

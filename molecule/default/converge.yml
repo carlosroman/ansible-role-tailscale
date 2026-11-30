@@ -9,6 +9,13 @@
     tailscale_advertise_exit_node: true
     tailscale_advertise_routes:
       - 10.99.99.0/24
+    # Pinned on purpose. accept_dns overrides the only CLI default in play, so the
+    # verify step can tell 'the flag reached the daemon' apart from 'the daemon kept
+    # its default'. accept_routes is pinned to the value a subnet router uses, which
+    # happens to be the CLI default as well: a variable set to the value the client
+    # already uses must not cause drift, and the idempotence phase proves that.
+    tailscale_accept_dns: false
+    tailscale_accept_routes: false
 
   pre_tasks:
     - name: Update apt cache
@@ -51,5 +58,11 @@
           - tailscale_advertised_state.exit_node_advertised
           - tailscale_advertised_state.advertised_routes | length == 1
           - "'10.99.99.0/24' in tailscale_advertised_state.advertised_routes"
+          - tailscale_advertised_state.accept_dns is boolean
+          - not tailscale_advertised_state.accept_dns
+          - tailscale_advertised_state.accept_routes is boolean
+          - not tailscale_advertised_state.accept_routes
         fail_msg: "Unexpected advertised Tailscale state: '{{ tailscale_advertised_state }}'"
-        success_msg: "The node advertises the exit node and 10.99.99.0/24"
+        success_msg: >-
+          The node advertises the exit node and 10.99.99.0/24, and accepts no
+          tailnet DNS and no advertised routes

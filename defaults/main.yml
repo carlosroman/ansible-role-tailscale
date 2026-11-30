@@ -24,3 +24,21 @@ tailscale_advertise_exit_node: false
 # intentionally out of scope for this role). Approval and forwarding cannot be
 # read back from the node, so the role only guarantees the route is advertised.
 tailscale_advertise_routes: []
+
+# Accept the tailnet's DNS configuration (`tailscale up --accept-dns`), i.e. let
+# Tailscale serve the search domains and nameservers the admin panel configures,
+# including MagicDNS. Leave it null - the default - to omit the flag and let the
+# Tailscale CLI decide, which is `true` on a Linux client. Set it to keep a node
+# on the resolver it already has regardless of what the tailnet publishes.
+tailscale_accept_dns: null
+
+# Accept the subnet routes other tailnet nodes advertise (`tailscale up
+# --accept-routes`): the routes are installed in the kernel routing table via
+# tailscale0. Leave it null - the default - to omit the flag and let the Tailscale
+# CLI decide, which is `false` on a Linux client.
+#
+# A subnet router should pin this to false: importing the tailnet's routes on the
+# node that advertises a subnet of its own can pull traffic for that very subnet
+# into tailscale0, hairpinning or blackholing the LAN it is meant to reach, and it
+# silently turns the node into a transit hop for other people's subnets.
+tailscale_accept_routes: null

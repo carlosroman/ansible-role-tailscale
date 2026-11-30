@@ -61,15 +61,24 @@ Config in `.yamllint`: extends default, line-length max 120 (warning level). Ign
 - `tasks/main.yml` uses `include_tasks: setup-{{ ansible_os_family }}.yml` for OS-family-specific setup
 - `tasks/connect.yml` owns the connection: it includes `tasks/connect-state.yml` to read the
   advertised state, runs `tailscale up --reset` only when that state differs from the role's
-  variables, waits for `BackendState: Running`, and re-reads the state after a real `up`
+  variables, waits for `BackendState: Running`, and re-reads the state after a real `up`.
+  `--accept-dns` / `--accept-routes` are rendered only when `tailscale_accept_dns` /
+  `tailscale_accept_routes` are set; a null variable omits the flag, so `--reset` leaves
+  that choice with the Tailscale CLI defaults
 - `tasks/connect-state.yml` reads `tailscale status --json` (`BackendState`, `Self.Online`) and
-  `tailscale debug prefs` (`AdvertiseRoutes`, `RunSSH`, `WantRunning`, `LoggedOut`), and sets
-  `tailscale_needs_up` plus the `tailscale_advertised_state` fact that consuming plays gate on
+  `tailscale debug prefs` (`AdvertiseRoutes`, `RunSSH`, `WantRunning`, `LoggedOut`, `CorpDNS`
+  and `RouteAll`, the names the client stores `--accept-dns` / `--accept-routes` under), and
+  sets `tailscale_needs_up` plus the `tailscale_advertised_state` fact that consuming plays
+  gate on. An absent or null `CorpDNS` / `RouteAll` (or its `AcceptDNS` / `AcceptRoutes`
+  alias) is normalised to the CLI default - DNS `true`, routes `false` on Linux - before
+  comparison, and an unset role variable skips the comparison entirely
 - `molecule/default/converge.yml` installs Tailscale, enables `tailscaled`, connects with
   `tailscale up` (auth key from `TS_AUTHKEY`) advertising an exit node and the `10.99.99.0/24`
-  test route, prints the version, and asserts `tailscale_advertised_state` converged
+  test route, pins `tailscale_accept_dns` / `tailscale_accept_routes` to `false`, prints the
+  version, and asserts `tailscale_advertised_state` converged
 - `molecule/default/verify.yml` asserts Tailscale's `BackendState` is `Running`, the node is
-  online, and the exit node and subnet route are advertised; it then logs the node out
+  online, the exit node and subnet route are advertised, and the stored `CorpDNS` / `RouteAll`
+  preferences say `false`; it then logs the node out
 - `changed` on the connection means a real `(re)advertisement`: an already converged host skips
   `tailscale up`. Do not paper over this with `changed_when: false`
 - Admin-console approval of an advertised route, and IP forwarding, are out of band and never
