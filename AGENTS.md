@@ -17,6 +17,13 @@ All driven by `make`:
 | `make setup` | Runs `uv sync` to create `.venv` from `uv.lock` |
 | `make lint` | Runs `uv run yamllint .` |
 | `make test` | Runs `uv run molecule test` (single distro, defaults to `ubuntu2404`) |
+
+`converge.yml` references the role by its FQCN `carlosroman.tailscale`.
+Proven 2026-12-01: a `~/.ansible/roles/carlosroman.tailscale` install (e.g.
+the homelab controller's) shadows the working tree during molecule, so a
+stale install makes molecule silently test OLD code. After editing the role,
+re-sync before `make test`:
+`rsync -a --exclude .venv --exclude .env --exclude .git --exclude .molecule ./ ~/.ansible/roles/carlosroman.tailscale/`
 | `make test/ubuntu-2404` | Test against a specific distro |
 | `make test/all` | Test against all 9 distros sequentially |
 
