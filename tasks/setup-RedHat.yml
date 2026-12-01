@@ -12,14 +12,14 @@
 - name: Add Tailscale repository for RedHat
   ansible.builtin.yum_repository:
     name: tailscale-stable
-    baseurl: "https://pkgs.tailscale.com/stable/rhel/{{ ansible_distribution_major_version }}/$basearch"
+    baseurl: "https://pkgs.tailscale.com/stable/rhel/{{ ansible_facts['distribution_major_version'] }}/$basearch"
     enabled: true
     gpgcheck: true
-    gpgkey: "https://pkgs.tailscale.com/stable/rhel/{{ ansible_distribution_major_version }}/repo.gpg"
+    gpgkey: "https://pkgs.tailscale.com/stable/rhel/{{ ansible_facts['distribution_major_version'] }}/repo.gpg"
     repo_gpgcheck: true
     state: present
     description: Tailscale stable repo
-  when: ansible_distribution_file_variety == 'RedHat'
+  when: ansible_facts['distribution_file_variety'] == 'RedHat'
 
 - name: Add Tailscale repository for Amazon
   ansible.builtin.yum_repository:
@@ -31,4 +31,4 @@
     repo_gpgcheck: true
     state: present
     description: Tailscale stable repo
-  when: ansible_distribution_file_variety == 'Amazon'
+  when: ansible_facts['distribution_file_variety'] == 'Amazon'

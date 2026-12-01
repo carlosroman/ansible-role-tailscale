@@ -5,13 +5,17 @@
 - name: Add Tailscale repository
   ansible.builtin.deb822_repository:
     name: tailscale
-    uris: "https://pkgs.tailscale.com/stable/{{ ansible_distribution | lower }}"
+    uris: "https://pkgs.tailscale.com/stable/{{ ansible_facts['distribution'] | lower }}"
     types: deb
     enabled: true
-    suites: "{{ ansible_distribution_release }}"
+    suites: "{{ ansible_facts['distribution_release'] }}"
     components: main
-    signed_by: "https://pkgs.tailscale.com/stable/{{ ansible_distribution | lower }}/{{ ansible_distribution_release }}.noarmor.gpg"
+    signed_by: "https://pkgs.tailscale.com/stable/{{ ansible_facts['distribution'] | lower }}/{{ ansible_facts['distribution_release'] }}.noarmor.gpg"
     state: present
+    # Minimal images (e.g. PVE Ubuntu cloud templates) lack the python3-debian
+    # library this module needs; let it install the package when missing.
+    # Molecule images ship python3-debian, so CI cannot catch this otherwise.
+    install_python_debian: true
   register: tailscale_repo
 
 - name: Only run "update_cache=yes" when Tailscale APT repo updated
