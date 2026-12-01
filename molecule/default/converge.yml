@@ -16,6 +16,10 @@
     # already uses must not cause drift, and the idempotence phase proves that.
     tailscale_accept_dns: false
     tailscale_accept_routes: false
+    # Pinned to a name that differs from the container's OS hostname, so the
+    # first converge has to apply it and the idempotence phase proves a stored
+    # name equal to the desired one causes no drift.
+    tailscale_hostname: molecule-router
 
   pre_tasks:
     - name: Update apt cache
@@ -62,7 +66,9 @@
           - not tailscale_advertised_state.accept_dns
           - tailscale_advertised_state.accept_routes is boolean
           - not tailscale_advertised_state.accept_routes
+          - tailscale_advertised_state.hostname == 'molecule-router'
         fail_msg: "Unexpected advertised Tailscale state: '{{ tailscale_advertised_state }}'"
         success_msg: >-
-          The node advertises the exit node and 10.99.99.0/24, and accepts no
-          tailnet DNS and no advertised routes
+          The node advertises the exit node and 10.99.99.0/24 as
+          'molecule-router', and accepts no tailnet DNS and no advertised
+          routes

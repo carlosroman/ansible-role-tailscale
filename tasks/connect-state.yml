@@ -9,9 +9,10 @@
 #     instead of the return code. It carries no advertised-route information.
 #   * `tailscale debug prefs` - the locally stored advertisement and the flags the
 #     node accepts: `AdvertiseRoutes`, `RunSSH`, `WantRunning`, `LoggedOut`,
-#     `CorpDNS` and `RouteAll`. Advertising an exit node is stored as the two
-#     default routes (`0.0.0.0/0` and `::/0`), which is why the exit node is
-#     compared as part of the route set.
+#     `CorpDNS`, `RouteAll` and `Hostname`. Advertising an exit node is stored as
+#     the two default routes (`0.0.0.0/0` and `::/0`), which is why the exit node
+#     is compared as part of the route set. A stored `Hostname` of `""` means no
+#     explicit name was set and the client announces the OS hostname instead.
 #
 # Both are read with `failed_when: false` and an unparsable or missing payload
 # counts as drift: not knowing the state must converge the node, never abort the
@@ -53,6 +54,7 @@
       ssh_enabled: "{{ ssh_enabled | bool }}"
       accept_dns: "{{ accept_dns | bool }}"
       accept_routes: "{{ accept_routes | bool }}"
+      hostname: "{{ stored_hostname }}"
       needs_up: "{{ needs_up | bool }}"
   vars:
     default_routes:
@@ -104,6 +106,11 @@
     # it would read a stored `false` as missing and replace it with the default.
     accept_dns: "{{ (cli_default_accept_dns if prefs_accept_dns is none else prefs_accept_dns) | bool }}"
     accept_routes: "{{ (cli_default_accept_routes if prefs_accept_routes is none else prefs_accept_routes) | bool }}"
+    # The explicit machine name as stored (`""`/absent = announce the OS
+    # hostname). A desired name of `""` therefore only drifts when the client
+    # stores a name of its own, which `--reset` then clears back to the OS one.
+    stored_hostname: "{{ prefs_json.Hostname | default('', true) | trim }}"
+    desired_hostname: "{{ tailscale_hostname | default('') | trim }}"
     backend_state: "{{ status_json.BackendState | default('') }}"
     online: "{{ status_json.Self.Online | default(false) | bool }}"
     needs_up: >-
@@ -113,4 +120,5 @@
       or advertised_routes != wanted_routes
       or ssh_enabled != (tailscale_ssh_enable | bool)
       or (tailscale_accept_dns is not none and accept_dns != (tailscale_accept_dns | bool))
-      or (tailscale_accept_routes is not none and accept_routes != (tailscale_accept_routes | bool)) }}
+      or (tailscale_accept_routes is not none and accept_routes != (tailscale_accept_routes | bool))
+      or stored_hostname != desired_hostname }}

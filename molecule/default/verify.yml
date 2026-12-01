@@ -140,6 +140,33 @@
             success_msg: "The node accepts no tailnet DNS and no advertised routes"
           when: ansible_facts.packages['tailscale'] is defined
 
+        - name: Collect the machine name the node stores and announces
+          ansible.builtin.set_fact:
+            verify_hostname: >-
+              {{ verify_prefs.Hostname | default('', true) | trim }}
+            verify_reported_hostname: >-
+              {{ (tailscale_status_result.stdout | from_json).Self.HostName
+              | default('', true) }}
+          vars:
+            verify_prefs: "{{ tailscale_prefs_result.stdout | default('{}', true) | from_json }}"
+          when: ansible_facts.packages['tailscale'] is defined
+
+        - name: Assert the node announces the configured machine name
+          # converge.yml pins tailscale_hostname to a name that differs from the
+          # container's OS hostname: the stored `Hostname` preference proves the
+          # flag reached the daemon, and `Self.HostName` proves the control plane
+          # sees the node under that name as well.
+          ansible.builtin.assert:
+            that:
+              - verify_hostname == 'molecule-router'
+              - verify_reported_hostname == 'molecule-router'
+            fail_msg: >-
+              The node does not announce 'molecule-router'. Stored Hostname:
+              '{{ verify_hostname }}'; status Self.HostName:
+              '{{ verify_reported_hostname }}'
+            success_msg: "The node announces the machine name 'molecule-router'"
+          when: ansible_facts.packages['tailscale'] is defined
+
       always:
         # Using the verify step to logout of Tailscale
         # This is a workaround to avoid the molecule cleanup step

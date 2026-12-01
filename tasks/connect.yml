@@ -13,18 +13,21 @@
 - name: Read the advertised Tailscale state
   ansible.builtin.include_tasks: connect-state.yml
 
-# `--accept-dns` and `--accept-routes` are only rendered when the role is told what
-# to want. An unset tailscale_accept_dns / tailscale_accept_routes leaves the flag
-# out of the call, so `--reset` hands that choice back to the Tailscale CLI
-# defaults; a set value is authoritative and is the same value the drift
-# comparison in connect-state.yml checks the stored prefs against.
-- name: Build the accept flags for 'tailscale up'
+# `--accept-dns`, `--accept-routes` and `--hostname` are only rendered when the
+# role is told what to want. An unset tailscale_accept_dns /
+# tailscale_accept_routes or an empty tailscale_hostname leaves the flag out of
+# the call, so `--reset` hands that choice back to the Tailscale CLI defaults;
+# a set value is authoritative and is the same value the drift comparison in
+# connect-state.yml checks the stored prefs against.
+- name: Build the optional flags for 'tailscale up'
   ansible.builtin.set_fact:
     tailscale_up_flags: >-
       {{ (['--accept-dns=' ~ (tailscale_accept_dns | bool | lower)]
       if tailscale_accept_dns is not none else [])
       + (['--accept-routes=' ~ (tailscale_accept_routes | bool | lower)]
-      if tailscale_accept_routes is not none else []) }}
+      if tailscale_accept_routes is not none else [])
+      + (['--hostname=' ~ (tailscale_hostname | trim)]
+      if tailscale_hostname | default('') | trim | length > 0 else []) }}
 
 - name: Connect host to Tailscale
   when: tailscale_needs_up | bool

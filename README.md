@@ -15,6 +15,7 @@ Role Variables
 | `tailscale_advertise_routes` | `[]` | Subnet routes to advertise (`--advertise-routes`), as a list of CIDRs with unset host bits, e.g. `["10.99.99.0/24"]`. |
 | `tailscale_accept_dns` | unset (`null`) | Accept the tailnet's DNS configuration (`--accept-dns`), i.e. let Tailscale serve the nameservers and search domains the admin panel publishes. Unset omits the flag and lets the Tailscale CLI decide, which is `true` on a Linux client. |
 | `tailscale_accept_routes` | unset (`null`) | Accept the subnet routes other tailnet nodes advertise (`--accept-routes`). Unset omits the flag and lets the Tailscale CLI decide, which is `false` on a Linux client. A subnet router should pin this to `false`. |
+| `tailscale_hostname` | empty (`""`) | Machine name the node announces to the tailnet (`--hostname`), shown in the admin console and used for the node's MagicDNS name; must be a valid DNS label. Empty omits the flag, which keeps the client default: the OS hostname. Changing it on a connected node is applied by the client at runtime, without re-authentication. |
 
 Connecting is change-aware
 --------------------------
@@ -23,16 +24,19 @@ Before touching the node, the role reads what the client already does:
 
 * `tailscale status --json` for the runtime state (`BackendState`, `Self.Online`);
 * `tailscale debug prefs` for what the node advertises and accepts
-  (`AdvertiseRoutes`, `RunSSH`, `WantRunning`, `LoggedOut`, `CorpDNS`, `RouteAll`).
-  Advertising an exit node is stored as the two default routes, `0.0.0.0/0` and
-  `::/0`, so the exit node is compared as part of the advertised route set.
+  (`AdvertiseRoutes`, `RunSSH`, `WantRunning`, `LoggedOut`, `CorpDNS`, `RouteAll`,
+  `Hostname`). Advertising an exit node is stored as the two default routes,
+  `0.0.0.0/0` and `::/0`, so the exit node is compared as part of the advertised
+  route set; a stored `Hostname` of `""` means the node announces its OS hostname.
 
 `tailscale up --reset` then runs only when that state differs from the variables
 above: the node is logged out or stopped, the advertised route set differs (order
-and letter case are ignored), the SSH flag differs, or a set `tailscale_accept_dns`
-or `tailscale_accept_routes` differs from what the client stores. A converged host
-reports `ok`, and the task reports `changed` exactly when the node is
-(re)advertised. If the state cannot be read, the role assumes drift and converges.
+and letter case are ignored), the SSH flag differs, a set `tailscale_accept_dns`
+or `tailscale_accept_routes` differs from what the client stores, or the stored
+`Hostname` differs from `tailscale_hostname` (an empty `tailscale_hostname`
+matching an empty stored name is converged). A converged host reports `ok`, and
+the task reports `changed` exactly when the node is (re)advertised. If the state
+cannot be read, the role assumes drift and converges.
 
 Because `--reset` is used, the flags are authoritative: routes removed from
 `tailscale_advertise_routes` are withdrawn, and settings the role does not pass go

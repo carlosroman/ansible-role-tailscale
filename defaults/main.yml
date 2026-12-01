@@ -25,6 +25,15 @@ tailscale_advertise_exit_node: false
 # read back from the node, so the role only guarantees the route is advertised.
 tailscale_advertise_routes: []
 
+# Machine name the node announces to the tailnet (`tailscale up --hostname`),
+# shown in the admin console and used for the node's MagicDNS name. Leave it
+# empty - the default - to omit the flag, which keeps the client default: the
+# hostname provided by the OS. The name must be a valid DNS label. Changing it
+# on an already-connected node is applied at runtime by the client (no
+# re-authentication); because the role uses `tailscale up --reset`, clearing
+# the variable hands the name back to the OS hostname.
+tailscale_hostname: ""
+
 # Accept the tailnet's DNS configuration (`tailscale up --accept-dns`), i.e. let
 # Tailscale serve the search domains and nameservers the admin panel configures,
 # including MagicDNS. Leave it null - the default - to omit the flag and let the
