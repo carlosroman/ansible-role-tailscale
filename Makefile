@@ -46,9 +46,9 @@ test/rocky-10 :
 test/amazonlinux-2023 :
 	@(MOLECULE_DISTRO=amazonlinux2023 ${MOLECULE_TEST})
 
-.PHONY : test/fedora-45
-test/fedora-45 :
-	@(MOLECULE_DISTRO=fedora45 MOLECULE_PYTHON_INTERPRETER=/usr/bin/python3.14 ${MOLECULE_TEST})
+.PHONY : test/fedora-44
+test/fedora-44 :
+	@(MOLECULE_DISTRO=fedora44 ${MOLECULE_TEST})
 
 .PHONY : test/all
 test/all : test/ubuntu-2604
@@ -56,7 +56,7 @@ test/all : test/ubuntu-2404
 test/all : test/ubuntu-2204
 test/all : test/debian-13
 test/all : test/debian-12
-test/all : test/fedora-45
+test/all : test/fedora-44
 test/all : test/rocky-10
 test/all : test/rocky-9
 test/all : test/amazonlinux-2023

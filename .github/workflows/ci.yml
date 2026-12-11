@@ -36,7 +36,7 @@ jobs:
           - ubuntu2204
           - debian13
           - debian12
-          - fedora45
+          - fedora44
           - rockylinux10
           - rockylinux9
           - amazonlinux2023
