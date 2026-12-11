@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 version = "0.1.0"
 dependencies = [
-  "ansible-core>=2.21",
+  "ansible-core>=2.21,<2.22",
 ]
 
 [dependency-groups]
