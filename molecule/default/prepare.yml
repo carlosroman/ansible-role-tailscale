@@ -1,0 +1,17 @@
+#SPDX-License-Identifier: MIT-0
+---
+- name: Prepare
+  hosts: all
+  gather_facts: false
+  tasks:
+    # ansible-core 2.21 cannot run Python modules on 3.15 (Fedora 45+), so
+    # bootstrap a supported interpreter with raw before any module runs.
+    - name: Install Python 3.14 on Fedora 45+
+      ansible.builtin.raw: |
+        . /etc/os-release
+        if [ "$ID" = fedora ] && [ "${VERSION_ID:-0}" -ge 45 ]; then
+          dnf install -y python3.14
+        else
+          echo "python3.14 bootstrap not required"
+        fi
+      changed_when: false

@@ -1,0 +1,6 @@
+#SPDX-License-Identifier: MIT-0
+---
+# Target interpreter override for distros whose default Python is unsupported
+# by ansible-core (e.g. Fedora 45 ships Python 3.15). Unset means 'auto'
+# (standard interpreter discovery), so other distros are unaffected.
+ansible_python_interpreter: "{{ lookup('env', 'MOLECULE_PYTHON_INTERPRETER') or 'auto' }}"

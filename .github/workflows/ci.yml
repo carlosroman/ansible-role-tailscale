@@ -36,7 +36,7 @@ jobs:
           - ubuntu2204
           - debian13
           - debian12
-          - fedora44
+          - fedora45
           - rockylinux10
           - rockylinux9
           - amazonlinux2023
@@ -56,3 +56,4 @@ jobs:
           TS_AUTHKEY: ${{ secrets.TS_AUTHKEY }}
           ANSIBLE_FORCE_COLOR: '1'
           MOLECULE_DISTRO: ${{ matrix.distro }}
+          MOLECULE_PYTHON_INTERPRETER: ${{ matrix.distro == 'fedora45' && '/usr/bin/python3.14' || 'auto' }}
