@@ -119,6 +119,12 @@ the operator has already made. Follow three rules instead:
 - **README documents it.** List the requirement under *Requirements* so operators provision
   it themselves.
 
+Recorded exception (operator-approved 2026-12-14): `tasks/setup-Debian.yml` keeps
+`install_python_debian: true` on `deb822_repository` so minimal images that lack the
+`debian` Python library (e.g. PVE cloud templates) self-heal instead of failing. It is a
+module runtime dependency, not a general-purpose tool, and it is documented in the README
+*Requirements* section in place of an assert.
+
 Example — a role that unpacks a `.zip` archive needs `unzip` (prefix the registered variable
 with the role's `<role_name>_`):
 

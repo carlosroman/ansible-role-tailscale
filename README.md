@@ -3,6 +3,22 @@ Ansible Role: Tailscale
 
 Installs and configures [Tailscale](https://tailscale.com/) on RHEL/CentOS or Debian/Ubuntu servers.
 
+Requirements
+------------
+
+* Outbound HTTPS to `pkgs.tailscale.com` for the Tailscale package repository
+  (on Fedora the client ships in the distro repositories and no Tailscale
+  repository is added). With `tailscale_up: true`, outbound access to Tailscale's
+  control plane is also needed to connect.
+* Debian/Ubuntu: the `deb822_repository` module needs the `debian` Python
+  library (`python3-debian`). The role passes `install_python_debian: true`, so
+  a minimal image missing the library gets it installed automatically. This is
+  the one deliberate exception to "the role only installs its own target
+  software", kept because minimal cloud templates (e.g. Proxmox VE) ship without
+  it and the library is a module runtime dependency, not a general-purpose tool.
+* Nothing else generic is required: the role needs neither `gpg` nor `curl`.
+  APT key download is done by the module itself and RPM key import by dnf.
+
 Role Variables
 --------------
 

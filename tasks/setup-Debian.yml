@@ -15,6 +15,8 @@
     # Minimal images (e.g. PVE Ubuntu cloud templates) lack the python3-debian
     # library this module needs; let it install the package when missing.
     # Molecule images ship python3-debian, so CI cannot catch this otherwise.
+    # This is the role's one approved exception to "check, never install"
+    # (see AGENTS.md) and is documented under README Requirements.
     install_python_debian: true
   register: tailscale_repo
 
