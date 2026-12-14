@@ -8,6 +8,7 @@ Role Variables
 
 | Variable | Default | Description |
 |---|---|---|
+| `tailscale_version` | **required** (`""`) | Which Tailscale release to install: `present` installs the newest release once and never upgrades, `latest` upgrades whenever Tailscale publishes a new release, or pin an explicit release such as `1.106.4`. An unset or invalid value fails the play before the package manager is touched. |
 | `tailscale_auth_key` | `""` | Auth key passed to `tailscale up`. It is only used while the node logs in; an already connected node ignores it. |
 | `tailscale_up` | `false` | Connect the host to Tailscale. |
 | `tailscale_ssh_enable` | `false` | Run the Tailscale SSH server (`tailscale up --ssh`), which permits access per the tailnet policy. |
@@ -16,6 +17,28 @@ Role Variables
 | `tailscale_accept_dns` | unset (`null`) | Accept the tailnet's DNS configuration (`--accept-dns`), i.e. let Tailscale serve the nameservers and search domains the admin panel publishes. Unset omits the flag and lets the Tailscale CLI decide, which is `true` on a Linux client. |
 | `tailscale_accept_routes` | unset (`null`) | Accept the subnet routes other tailnet nodes advertise (`--accept-routes`). Unset omits the flag and lets the Tailscale CLI decide, which is `false` on a Linux client. A subnet router should pin this to `false`. |
 | `tailscale_hostname` | empty (`""`) | Machine name the node announces to the tailnet (`--hostname`), shown in the admin console and used for the node's MagicDNS name; must be a valid DNS label. Empty omits the flag, which keeps the client default: the OS hostname. Changing it on a connected node is applied by the client at runtime, without re-authentication. |
+
+Pinning the Tailscale release
+-----------------------------
+
+`tailscale_version` has no default on purpose: how a node tracks the Tailscale
+release train is a decision every operator makes explicitly.
+
+* `present` installs the newest release once; later runs leave the package alone,
+  so upgrades only happen when you change the variable.
+* `latest` upgrades the package on every run in which Tailscale has published
+  something newer.
+* an explicit release (`1.106.4`) pins the node; the playbook variable becomes
+  the upgrade mechanism. Tailscale's apt and RPM repositories publish versions
+  exactly as `x.y.z`, so the same value works everywhere. Current
+  ansible-core package modules have no `version` parameter, so the role pins
+  through the package name itself: `tailscale=1.106.4` for apt, a
+  `tailscale-1.106.4` NEVRA spec for dnf/yum.
+
+Downgrading is the one asymmetry: apt happily replaces a newer installed release
+with an older pin, while the role does not force `allow_downgrade` on RPM systems
+— moving a pin backwards there surfaces as a dnf error and stays an operator
+action.
 
 Connecting is change-aware
 --------------------------
@@ -123,6 +146,8 @@ Example Playbook
 - name: Subnet router
   hosts: subnet-router
   vars:
+    # Required: 'present', 'latest', or a pinned release such as '1.106.4'.
+    tailscale_version: present
     tailscale_up: true
     tailscale_auth_key: "{{ vault_tailscale_auth_key }}"
     tailscale_advertise_exit_node: true

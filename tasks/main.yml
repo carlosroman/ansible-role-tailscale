@@ -3,10 +3,30 @@
 - name: Run setup tasks
   ansible.builtin.include_tasks: setup-{{ ansible_os_family }}.yml
 
+- name: Assert tailscale_version is set to a supported value
+  ansible.builtin.assert:
+    that:
+      - tailscale_version is string
+      - tailscale_version in ['present', 'latest'] or tailscale_version is match('^[0-9]+(\.[0-9]+)+$')
+    fail_msg: >-
+      tailscale_version is required and must be 'present' (install the newest release
+      once, never upgrade), 'latest' (upgrade whenever Tailscale publishes a release),
+      or an explicit release like '1.106.4'; got '{{ tailscale_version }}'.
+    quiet: true
+
 - name: Install Tailscale
+  vars:
+    # ansible-core 2.21 package backends have no 'version' parameter at all:
+    # apt pins through 'name=version', dnf/yum through a 'name-version' NEVRA
+    # spec. Tailscale publishes bare 'x.y.z' on both, so it matches exactly.
+    tailscale_pin_deb: "{{ tailscale_version not in ['present', 'latest'] and ansible_facts.os_family == 'Debian' }}"
+    tailscale_pin_rpm: "{{ tailscale_version not in ['present', 'latest'] and ansible_facts.os_family != 'Debian' }}"
   ansible.builtin.package:
-    name: tailscale
-    state: latest
+    name: >-
+      {{ ('tailscale=' ~ tailscale_version) if tailscale_pin_deb
+         else ('tailscale-' ~ tailscale_version) if tailscale_pin_rpm
+         else 'tailscale' }}
+    state: "{{ tailscale_version if tailscale_version in ['present', 'latest'] else 'present' }}"
   register: tailscale_package_result
 
 - name: Enable Tailscale service

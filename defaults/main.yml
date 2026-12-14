@@ -1,5 +1,14 @@
 #SPDX-License-Identifier: MIT-0
 ---
+# Which Tailscale release to install. Required.
+# Accepted values:
+#   present - install the newest release once and never upgrade it
+#   latest  - upgrade whenever Tailscale publishes a new release
+#   x.y.z   - pin an explicit release, e.g. "1.106.4"
+# Validated by tasks/main.yml, so an unset or invalid value fails the play
+# before anything touches the package manager.
+tailscale_version: ""
+
 # Tailscale Auth Key
 tailscale_auth_key: ""
 

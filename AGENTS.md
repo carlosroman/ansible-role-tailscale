@@ -66,9 +66,10 @@ Config in `.yamllint`: extends default, line-length max 120 (warning level). Ign
 
 - All YAML files start with `#SPDX-License-Identifier: MIT-0` header
 - Standard Ansible role structure; add tasks to `tasks/main.yml`, defaults to `defaults/main.yml`
-- **No invisible knobs**: every variable the role reads must appear in `defaults/main.yml`. Tunables get a working default; genuinely required variables get an empty placeholder (e.g. `tailscale_auth_key: ""`) whose comment names the accepted values, and validate them with an `ansible.builtin.assert` early in `tasks/main.yml` so an unset or invalid value fails fast with an actionable message. `vars/main.yml` is only for internal constants the operator must never override
+- **No invisible knobs**: every variable the role reads must appear in `defaults/main.yml`. Tunables get a working default; genuinely required variables get an empty placeholder (e.g. `tailscale_version: ""`) whose comment names the accepted values, and validate them with an `ansible.builtin.assert` early in `tasks/main.yml` so an unset or invalid value fails fast with an actionable message. `vars/main.yml` is only for internal constants the operator must never override
 - `tasks/main.yml` is the orchestrator: setup, package install, service enable, then `connect.yml` when `tailscale_up`. Include `setup-{{ ansible_os_family }}.yml` only when there is genuinely OS-specific work — here it is: `tasks/setup-Debian.yml` adds the Tailscale APT repo via `deb822_repository` (`install_python_debian: true` for minimal images) and `tasks/setup-RedHat.yml` adds the YUM repos for RedHat and Amazon Linux. If the role ever needs no OS-specific setup, delete both and include the shared task file directly (test-only dependencies then belong in the molecule converge pre-task)
 - **Keep the role in scope**: do not install generic tools it only depends on (e.g. `unzip`, `curl`, `gnupg`). Assert each is present and fail with an actionable message; install it in the molecule converge pre-task for tests (see [Out-of-scope dependencies](#out-of-scope-dependencies))
+- **Pin package releases through the package name**, not a `version` parameter: `apt` has never had one and ansible-core 2.21 dropped it from `dnf` too (proven in molecule 2026-12-14). Use `name=version` on Debian and a `name-version` NEVRA spec on RPM
 - `tasks/connect.yml` owns the connection: it includes `tasks/connect-state.yml` to read the
   advertised state, runs `tailscale up --reset` only when that state differs from the role's
   variables, waits for `BackendState: Running`, and re-reads the state after a real `up`.
@@ -82,8 +83,10 @@ Config in `.yamllint`: extends default, line-length max 120 (warning level). Ign
   gate on. An absent or null `CorpDNS` / `RouteAll` (or its `AcceptDNS` / `AcceptRoutes`
   alias) is normalised to the CLI default - DNS `true`, routes `false` on Linux - before
   comparison, and an unset role variable skips the comparison entirely
-- `molecule/default/converge.yml` installs Tailscale, enables `tailscaled`, connects with
-  `tailscale up` (auth key from `TS_AUTHKEY`) advertising an exit node and the `10.99.99.0/24`
+- `molecule/default/converge.yml` installs Tailscale (`tailscale_version` from
+  `MOLECULE_TS_VERSION`, default `latest`; set it to a published release to exercise the
+  pinning path), enables `tailscaled`, connects with `tailscale up` (auth key from
+  `TS_AUTHKEY`) advertising an exit node and the `10.99.99.0/24`
   test route, pins `tailscale_accept_dns` / `tailscale_accept_routes` to `false`, sets
   `tailscale_hostname: molecule-router`, prints the version, and asserts
   `tailscale_advertised_state` converged; its pre-task updates the apt cache and installs

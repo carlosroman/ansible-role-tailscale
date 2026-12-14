@@ -4,6 +4,11 @@
   hosts: all
 
   vars:
+    # tailscale_version is required by the role. The matrix runs 'latest'; set
+    # MOLECULE_TS_VERSION to a release still published in the target distro's
+    # Tailscale repo to exercise the pinning path locally, e.g.
+    #   MOLECULE_TS_VERSION=1.104.4 make test/ubuntu-2404
+    tailscale_version: "{{ lookup('env', 'MOLECULE_TS_VERSION') or 'latest' }}"
     tailscale_auth_key: "{{ lookup('env', 'TS_AUTHKEY') }}"
     tailscale_up: true
     tailscale_advertise_exit_node: true
