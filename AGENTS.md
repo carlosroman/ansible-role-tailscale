@@ -27,7 +27,7 @@ re-sync before `make test`:
 | `make test/ubuntu-2404` | Test against a specific distro |
 | `make test/all` | Test against all 9 distros sequentially |
 
-Available distro targets: `ubuntu-2604`, `ubuntu-2404`, `ubuntu-2204`, `debian-13`, `debian-12`, `fedora-44`, `rocky-10`, `rocky-9`, `amazonlinux-2023`.
+Available distro targets: `ubuntu-2604`, `ubuntu-2404`, `ubuntu-2204`, `debian-13`, `debian-12`, `rocky-10`, `rocky-9`, `fedora-44`, `amazonlinux-2023`.
 
 Override distro without a make target: `MOLECULE_DISTRO=debian12 uv run molecule test`.
 
@@ -46,16 +46,17 @@ Tests also need outbound network access to the Tailscale control plane.
 - **Config**: `molecule/default/molecule.yml`
 - **Converge playbook**: `molecule/default/converge.yml` — references the role by its Galaxy name
 - Requires Docker running locally. The devcontainer includes docker-in-docker.
+- Fedora 45+ targets ship Python 3.15, which ansible-core 2.21 cannot run modules on (only 2.22+ supports it, and 2.22 drops Python 3.12). `molecule/default/prepare.yml` bootstraps `python3.14` on those targets; `MOLECULE_PYTHON_INTERPRETER` (consumed via `molecule/default/group_vars/targets.yml`, default `auto` discovery) points the play at it. The CI test job sets it for `fedora45`; the Makefile and CI matrix stay on `fedora-44` for the Python 3.12 toolchain.
 
 ## CI workflow (`.github/workflows/ci.yml`)
 
-Two jobs run on push/PR (both use `astral-sh/setup-uv` then `make setup`):
+Two jobs run on push/PR:
 1. **Lint** — `make lint`
 2. **Test** — `make test` across matrix: `ubuntu2604`, `ubuntu2404`, `ubuntu2204`, `debian13`, `debian12`, `fedora44`, `rockylinux10`, `rockylinux9`, `amazonlinux2023`. The `test` job sets `TS_AUTHKEY: ${{ secrets.TS_AUTHKEY }}`.
 
 ## Dependencies
 
-Managed by [uv](https://docs.astral.sh/uv/): declared in `pyproject.toml`, pinned in `uv.lock`, installed into `.venv` by `make setup` (devcontainer does this automatically on create). Run everything through `uv run <tool>` or a `make` target. Locked versions: ansible-core 2.21, molecule 26.11, molecule-plugins 26.11, ansible-lint 26.11, yamllint 1.38. Targets Python **3.12+** (`requires-python`); the dev container pins exactly 3.12 via `.python-version`.
+Managed by [uv](https://docs.astral.sh/uv/): declared in `pyproject.toml`, pinned in `uv.lock`, installed into `.venv` by `make setup` (devcontainer does this automatically on create). Run everything through `uv run <tool>` or a `make` target. Never hand-edit `uv.lock` — change `pyproject.toml` (or run `uv add`/`uv lock`) and commit both files together; the lock also embeds the project name, so renaming the project requires a `uv lock` regeneration. Key locked versions: ansible-core 2.21, molecule 26.11, molecule-plugins 26.11, ansible-lint 26.11, yamllint 1.38. Python is pinned to 3.12 (`.python-version`); ansible-core is capped at `<2.22` because 2.22 drops Python 3.12 support.
 
 ## YAML linting
 
@@ -65,7 +66,9 @@ Config in `.yamllint`: extends default, line-length max 120 (warning level). Ign
 
 - All YAML files start with `#SPDX-License-Identifier: MIT-0` header
 - Standard Ansible role structure; add tasks to `tasks/main.yml`, defaults to `defaults/main.yml`
-- `tasks/main.yml` uses `include_tasks: setup-{{ ansible_os_family }}.yml` for OS-family-specific setup
+- **No invisible knobs**: every variable the role reads must appear in `defaults/main.yml`. Tunables get a working default; genuinely required variables get an empty placeholder (e.g. `tailscale_auth_key: ""`) whose comment names the accepted values, and validate them with an `ansible.builtin.assert` early in `tasks/main.yml` so an unset or invalid value fails fast with an actionable message. `vars/main.yml` is only for internal constants the operator must never override
+- `tasks/main.yml` is the orchestrator: setup, package install, service enable, then `connect.yml` when `tailscale_up`. Include `setup-{{ ansible_os_family }}.yml` only when there is genuinely OS-specific work — here it is: `tasks/setup-Debian.yml` adds the Tailscale APT repo via `deb822_repository` (`install_python_debian: true` for minimal images) and `tasks/setup-RedHat.yml` adds the YUM repos for RedHat and Amazon Linux. If the role ever needs no OS-specific setup, delete both and include the shared task file directly (test-only dependencies then belong in the molecule converge pre-task)
+- **Keep the role in scope**: do not install generic tools it only depends on (e.g. `unzip`, `curl`, `gnupg`). Assert each is present and fail with an actionable message; install it in the molecule converge pre-task for tests (see [Out-of-scope dependencies](#out-of-scope-dependencies))
 - `tasks/connect.yml` owns the connection: it includes `tasks/connect-state.yml` to read the
   advertised state, runs `tailscale up --reset` only when that state differs from the role's
   variables, waits for `BackendState: Running`, and re-reads the state after a real `up`.
@@ -81,11 +84,14 @@ Config in `.yamllint`: extends default, line-length max 120 (warning level). Ign
   comparison, and an unset role variable skips the comparison entirely
 - `molecule/default/converge.yml` installs Tailscale, enables `tailscaled`, connects with
   `tailscale up` (auth key from `TS_AUTHKEY`) advertising an exit node and the `10.99.99.0/24`
-  test route, pins `tailscale_accept_dns` / `tailscale_accept_routes` to `false`, prints the
-  version, and asserts `tailscale_advertised_state` converged
+  test route, pins `tailscale_accept_dns` / `tailscale_accept_routes` to `false`, sets
+  `tailscale_hostname: molecule-router`, prints the version, and asserts
+  `tailscale_advertised_state` converged; its pre-task updates the apt cache and installs
+  `python3-debian` for tests
 - `molecule/default/verify.yml` asserts Tailscale's `BackendState` is `Running`, the node is
-  online, the exit node and subnet route are advertised, and the stored `CorpDNS` / `RouteAll`
-  preferences say `false`; it then logs the node out
+  online, the exit node and subnet route are advertised, the node announces the
+  `molecule-router` machine name, and the stored `CorpDNS` / `RouteAll` preferences say
+  `false`; it then logs the node out
 - `changed` on the connection means a real `(re)advertisement`: an already converged host skips
   `tailscale up`. Do not paper over this with `changed_when: false`
 - Admin-console approval of an advertised route, and IP forwarding, are out of band and never
@@ -95,6 +101,46 @@ Config in `.yamllint`: extends default, line-length max 120 (warning level). Ign
   parsing still works while the output stays clean
 - IP forwarding is intentionally **out of scope**: the role only installs and configures Tailscale. Enable `net.ipv4.ip_forward` / IPv6 forwarding in the playbook that consumes the role
 - Note: converge installs the Tailscale package and connects to the live control plane; tests take several minutes
+
+## Out-of-scope dependencies
+
+A role installs and manages only its own target software. It must not pull in generic tools
+it merely depends on to do its job — for example `unzip`, `curl`, or `gnupg`. Silently
+installing such packages changes the host beyond the role's remit and can clash with choices
+the operator has already made. Follow three rules instead:
+
+- **The role checks, never installs.** Before using a dependency, assert it is available and
+  fail with an actionable message that names the package to install.
+- **Molecule provides it.** Install the tool in the converge pre-task
+  (`molecule/default/converge.yml`), where test-only requirements already live.
+- **README documents it.** List the requirement under *Requirements* so operators provision
+  it themselves.
+
+Example — a role that unpacks a `.zip` archive needs `unzip` (prefix the registered variable
+with the role's `<role_name>_`):
+
+```yaml
+- name: Assert unzip is available on the target
+  ansible.builtin.command: which unzip
+  changed_when: false
+  failed_when: false
+  register: role_unzip_check
+
+- name: Fail when unzip is missing
+  ansible.builtin.fail:
+    msg: >-
+      This role requires the 'unzip' command on the managed host but it was not found in
+      PATH. Install it first (Debian/Ubuntu: apt install unzip; RedHat: dnf install unzip).
+  when: role_unzip_check.rc | default(2) != 0
+```
+
+```yaml
+# molecule/default/converge.yml -> pre_tasks
+- name: Install unzip for tests
+  ansible.builtin.package:
+    name: unzip
+    state: present
+```
 
 ## License
 
